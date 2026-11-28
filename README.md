@@ -249,7 +249,7 @@ docker-compose.yml     Juice Shop + nginx + agent
 
 | Student | Primary responsibilities |
 |---|---|
-| **Ivan Kubsky** | Knowledge representation: ontology, knowledge graph, triple store, graph rules K1–K4 and proof paths, feedback facts |
+| **Ivan Kubskyi** | Knowledge representation: ontology, knowledge graph, triple store, graph rules K1–K4 and proof paths, feedback facts |
 | **Cillian Chatham** | Reasoning: detection rules and sliding windows, forward-chaining rule engine, rule base, explanation trace |
 | **Tyler Brady** | Response and alerting: CSP response selector (solver and heuristics), LLM prompt and grounding check, Telegram alerts, the pipeline orchestrator |
 | **Illya Mikava** | Environment and evaluation: Docker environment, attack datasets and labelling, replay, feedback store, threshold tuning, evaluation |
@@ -261,7 +261,7 @@ As the assignment allows, generative AI tools were used and are acknowledged her
 | Student | AI tools and what they were used for |
 |---|---|
 | Tyler Brady | Claude (Anthropic) helped design and write the CSP selector, the LLM advisor and grounding check, the Telegram bot and the orchestrator, along with their tests, and helped debug and draft documentation (including this README). Tyler ran and tested all of it. |
-| Ivan Kubsky | *to be completed by Ivan* |
+| Ivan Kubskyi | Claude (Anthropic) helped design and write the knowledge graph (ontology, triple store, graph rules and feedback facts) along with its tests, and helped draft the handoff README and report section. Ivan reviewed, ran and tested all of it. |
 | Cillian Chatham | *to be completed by Cillian* |
 | Illya Mikava | Claude (Anthropic) helped build the scan-then-SQLi chain scenario generator and the whole-pipeline scenario evaluator, and draft the evaluation sections of the report, reusing the team's existing detector, knowledge graph and CSP. Illya reviewed, ran and tested all of it. |
 
