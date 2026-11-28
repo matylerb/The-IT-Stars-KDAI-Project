@@ -22,7 +22,6 @@ help:
 	@echo "  Replay (no Docker needed — alerts print to console):"
 	@echo "    make replay-brute  brute-force login (critical, possible compromise)"
 	@echo "    make replay-dirscan  directory scan (medium)"
-	@echo "    make replay-sqli   SQL injection (high)"
 	@echo "    make replay-benign benign traffic — no alerts expected"
 	@echo ""
 	@echo "  Live attacks (Docker must be running):"
