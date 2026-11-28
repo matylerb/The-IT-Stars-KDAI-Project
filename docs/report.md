@@ -6,7 +6,36 @@
 AIMA formulation: state, actions, transition model, goal test, knowledge representation, reasoning.
 
 ## 2. Knowledge graph (Ivan)
-Ontology, triples, graph rules K1–K4, proof paths, open-world assumption. Why it is more than a lookup table.
+**Ontology.** The ontology is in `data/kg/ontology.csv`. It has 7 classes: `AttackPattern`, `Technique` (MITRE ATT&CK), `WeaknessCategory` (OWASP Top 10 2021), `Mitigation`, `ResponseAction`, `ResponseSlot` and `Attacker`. It also has 10 properties, each with a domain and a range. For example, `mapsTo` goes from an attack to a technique, and `implementedBy` goes from a mitigation to a response action.
+
+**Triples.** The facts are 179 triples in `data/kg/facts.csv`: the 4 attack types the detector reports, 6 ATT&CK techniques, 3 OWASP categories, 12 mitigations and 4 response actions. Every mitigation has a source link to ATT&CK or an OWASP cheat sheet. The knowledge is kept in a CSV separate from the code, so it can be edited and reviewed without changing any Python (Lecture 8). When the graph loads, every fact is checked against the ontology. A typo like `T1110.01`, or an action used where an attack should be, stops it from loading.
+
+**Queries.** `triple_store.py` matches patterns with `?variables` across triples, similar to a small SPARQL query. Along with each answer, it returns the triples that matched.
+
+**Graph rules K1-K4.** Mitigations are not stored on the attack. They are found by four rules:
+
+| Rule | Pattern |
+|---|---|
+| K1 | `(?a, mitigatedBy, ?m)` |
+| K2 | `(?a, mapsTo, ?t) ∧ (?t, mitigatedBy, ?m)` |
+| K3 | `(?a, mapsTo, ?t) ∧ (?t, subTechniqueOf, ?p) ∧ (?p, mitigatedBy, ?m)` |
+| K4 | `(?a, classifiedAs, ?w) ∧ (?w, mitigatedBy, ?m)` |
+
+K3 is inheritance. `T1110.001` (Password Guessing) has no mitigations of its own, so it gets them from its parent `T1110` (Brute Force), like a subclass inheriting from its superclass in Lecture 8. ATT&CK itself lists mitigations at the technique level, so this keeps the graph close to the source. An action is offered to the CSP only if one of the found mitigations is `implementedBy` it, and `actsOn` says which slot it goes in.
+
+**Proof paths.** Each mitigation and action comes with the triples that prove it, for example:
+
+`(brute_force, mapsTo, T1110.001)` → `(T1110.001, subTechniqueOf, T1110)` → `(T1110, mitigatedBy, account_lockout)` → `(account_lockout, implementedBy, rate_limit_login)`
+
+The "Why these actions" lines in the alerts are built from these paths. `justify(attack, action)` returns `None` for any action the graph does not support, and both the grounding check and the scenario evaluation use it.
+
+**Open world.** If there is no path, the answer is "unknown", not "nothing helps". An attack type the graph has no facts about gets no suggestions, so nothing is made up.
+
+**Feedback facts.** When someone confirms an alert in Telegram, the graph gets two new facts: `(ip, type, Attacker)` and `(ip, confirmedAttackerOf, attack)`. Only the latest verdict for each event counts. With rule R4 (§3), this raises the next alert from that IP to high, and the CSP can then offer Block IP.
+
+**Why it is more than a lookup table.** The mitigations and actions are derived by rules, not written next to each attack. Changing one line in `facts.csv` changes the buttons in the alert without any code change (scene 2 of `python -m knowledge.demo`). Confirmed attackers also become new facts, and these change the severity and so the actions offered.
+
+**Testing.** 47 tests cover the triple store, the ontology check (including facts that are broken on purpose), each of K1-K4 and its path, the open-world case, the feedback facts, and the detector plus graph on the labelled dataset.
 
 ## 3. Detection and rule engine (Cillian)
 Detector rules and windows. Rule base R1–R4, forward chaining, conflict resolution (highest severity), explanation trace. Why each rule is justified.
@@ -54,6 +83,10 @@ The key row is `scan_then_sqli`: SQLi alone is *high*, but because the same IP s
 > The chain severity and scenario run depend on Cillian's rule engine (§3). Until that merges, `evaluate_scenarios` tests skip and the critical row is pending; detection metrics and chain-scenario construction are independent and verified now.
 
 ## 7. Changes since the proposal, with reasons (everyone)
+- **Knowledge graph, inheritance (K3):** the proposal example put `account_lockout` directly on `T1110.001`. We put mitigations on the parent technique and let sub-techniques inherit them, because that is how ATT&CK lists them and it avoids copying facts.
+- **Knowledge graph, `ResponseSlot` and `actsOn`:** added so the graph tells the CSP which slot (network, account, application) each action belongs to.
+- **Knowledge graph, `Attacker` and `confirmedAttackerOf`:** added to store confirmed attackers from the feedback store, as in the proposal's design diagram.
+- **Knowledge graph, consistency check:** added so a mistake in the hand-written facts can't break the graph without anyone noticing.
 
 ## 8. Limitations and future work (everyone)
 
