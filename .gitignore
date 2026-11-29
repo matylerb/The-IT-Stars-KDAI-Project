@@ -15,3 +15,6 @@ data/nginx_deny.dryrun.conf
 
 # human verdicts recorded by the Telegram buttons (runtime data)
 data/feedback.jsonl
+
+# attack records written by `make` (the live demo), kept out of the dataset's labels
+data/demo_ground_truth.jsonl
