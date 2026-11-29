@@ -1,7 +1,7 @@
 """
 Agent (Tyler): the live pipeline.
 
-    nginx access log -> detector -> knowledge graph -> CSP -> LLM advisor -> alert
+    nginx access log -> detector -> knowledge graph -> rule engine -> CSP -> LLM advisor -> alert
 
 Log lines are read in order on the main thread and fed to ONE Detector
 (it keeps per-IP state). Each detection is put on a queue; a worker thread
@@ -28,8 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # make src/ impor
 
 from advisor import advise, ask_llm                    # noqa: E402
 from detection.detector import Detector                 # noqa: E402
+from detection.rule_engine import RuleEngine            # noqa: E402
 from feedback.store import FeedbackStore                # noqa: E402
-from knowledge.enrich import get_graph                  # noqa: E402
+from knowledge.enrich import enrich, get_graph          # noqa: E402
 from knowledge.feedback_facts import learn_from_feedback  # noqa: E402
 from response.selector import make_incident, select_response  # noqa: E402
 
@@ -67,9 +68,11 @@ def follow(path, from_start=False):
                 partial = ""
 
 
-def handle(event, send, llm=ask_llm):
-    """One detection -> incident -> CSP plan -> alert -> send."""
-    incident = make_incident(event)
+def handle(event, send, engine, llm=ask_llm):
+    """One detection -> graph -> rule engine -> CSP plan -> alert -> send."""
+    knowledge = enrich(event)                                       # Ivan's graph
+    severity, trace = engine.assess(event, knowledge["known_attacker"])   # Cillian's rules
+    incident = make_incident(event, knowledge=knowledge, severity=severity, trace=trace)
     plan = select_response(incident)
     alert = advise(incident, plan, llm)
     send(event, plan, alert)
@@ -88,16 +91,17 @@ def print_alert(event, plan, alert):
     print(f"({alert['source']})", flush=True)
 
 
-def run(lines, send, llm=ask_llm, detector=None):
+def run(lines, send, llm=ask_llm, detector=None, engine=None):
     """Feed lines to the detector and alert on each detection. Returns when lines run out."""
     det = detector or Detector.from_overrides()
+    engine = engine or RuleEngine.load()   # one engine: it remembers earlier events per IP (R2)
     jobs = queue.Queue()
 
     def worker():
         while True:
             event = jobs.get()
             try:
-                handle(event, send, llm)
+                handle(event, send, engine, llm)
             except Exception:
                 log.exception("alert failed for event %s", event.get("event_id"))
             finally:

@@ -36,6 +36,35 @@ def test_benign_traffic_gives_no_alerts():
     assert alerts_for("locust_logs.jsonl") == []
 
 
+def test_scan_then_sqli_from_one_ip_is_a_critical_chain():
+    sent = alerts_for("scan_then_sqli_logs.jsonl")
+    assert [(e["attack_type"], p.severity) for e, p, _ in sent] == [("dir_scan", "medium"), ("sqli", "critical")]
+    explained = sent[1][2]["how_serious"]       # the template lists the rule engine's trace
+    assert "R2:" in explained and "R3:" in explained
+
+
+def test_confirmed_attacker_raises_severity_and_offers_block_ip(tmp_path, monkeypatch):
+    """Bianca's point 1: knowledge in the graph changes the recommendation."""
+    import knowledge.enrich
+    from feedback.store import FeedbackStore
+    from knowledge.feedback_facts import learn_from_feedback
+    from knowledge.graph import KnowledgeGraph
+    kg = KnowledgeGraph.load()
+    monkeypatch.setattr(knowledge.enrich, "_kg", kg)       # a fresh graph, not the shared one
+
+    [(event, plan, _)] = alerts_for("dir_scan_logs.jsonl")
+    assert plan.severity == "medium" and "block_ip" not in plan.allowed_actions   # C2
+
+    store = FeedbackStore(str(tmp_path / "feedback.jsonl"))
+    store.record(event, verdict="confirmed", decided_by="test", note="notify_developer")
+    learn_from_feedback(kg, store)                          # what a Telegram tap does
+
+    [(_, plan, alert)] = alerts_for("dir_scan_logs.jsonl")
+    assert plan.severity == "high"                          # R4
+    assert "block_ip" in plan.allowed_actions
+    assert "R4:" in alert["how_serious"]
+
+
 def test_failed_alert_does_not_stop_detection():
     calls = []
 

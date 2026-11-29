@@ -199,8 +199,8 @@ Then:
 python -m knowledge.demo                                              # knowledge graph: mitigations and proof paths
 python -m response.selector data/brute_force_logs.jsonl --allow 10.0.0.60   # CSP: allowed actions and pruning trace
 python -m evaluate                                                    # detector recall, false-positive rate, latency
- python -m evaluate_scenarios                                          # whole-pipeline checks per scenario
-python -m detection.rule_engine                                       # rule engine: R1–R4 examples with explanation traces                                         # whole-pipeline checks per scenario (needs the rule engine)
+python -m evaluate_scenarios                                          # whole-pipeline checks per scenario
+python -m detection.rule_engine                                       # rule engine: R1–R4 examples with explanation traces
 python -m feedback.tune_thresholds                                    # threshold tuning from human verdicts
 ```
 

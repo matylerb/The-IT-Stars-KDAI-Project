@@ -2,7 +2,8 @@
 
 **Owner:** Tyler
 **For:** Cillian (rule engine input), Ivan (graph contract), anyone wiring the agent
-**Status:** built and tested (`tests/test_csp.py`, `tests/test_response_selector.py`). Domains come from Ivan's knowledge graph. Severity comes from the detector until Cillian's rule engine is wired in.
+**Status:** built and tested (`tests/test_csp.py`, `tests/test_response_selector.py`). Domains come from Ivan's knowledge graph. Severity comes from Cillian's rule engine, wired in at `src/agent/main.py`.
+**Demo scope:** the demo runs two attacks, **brute force** and **directory scan**. Every example and result below uses those two.
 
 This module answers one question for each incident: **which response actions is it safe to offer the human?** It models that as a constraint satisfaction problem (Lecture 5) and solves it with backtracking search. Its output is the set of one-tap actions shown in the Telegram alert, plus a record of why every other action was not offered.
 
@@ -43,7 +44,7 @@ The two files are deliberately separate: `csp.py` is the algorithm, `selector.py
 | `application` | what to change in the web application |
 | `severity` | the incident's final severity, with a **single-value domain** |
 
-`severity` is a variable rather than a plain parameter so that C2 is a genuine binary constraint between two variables. That way forward checking propagates over it, exactly as in the Lecture 5 examples.
+`severity` is a variable rather than a plain parameter so that C2 is a genuine binary constraint between two variables. That way forward checking propagates over it.
 
 ### Domains (D)
 
@@ -54,9 +55,7 @@ The selector reads `knowledge["action_domains"]` from `knowledge.enrich(event)`.
 | Attack | `network` | `account` | `application` |
 |---|---|---|---|
 | `brute_force` | `rate_limit_login`, `block_ip`, `none` | `reset_password`, `none` | `none` |
-| `sqli` | `block_ip`, `none` | `none` | `notify_developer`, `none` |
 | `dir_scan` | `block_ip`, `none` | `none` | `notify_developer`, `none` |
-| `xss` | `none` | `none` | `notify_developer`, `none` |
 
 Two properties of the domains:
 - **List order is preference order.** It follows the graph's order and is used to break ties when choosing values. `none` always comes last.
@@ -120,11 +119,17 @@ from response.selector import make_incident, select_response
 
 incident = make_incident(event)               # event = DetectionEvent.to_dict()
 # == {"event": event,
-#     "severity": event["severity"],            # override with the rule engine's result
+#     "severity": event["severity"],            # the detector's, unless the rule engine's is passed
 #     "trace": [],                              # rule engine proof trace
 #     "knowledge": knowledge.enrich(event)}     # Ivan's graph
+```
 
-incident = make_incident(event, severity=final_sev, trace=rule_trace)   # once Cillian's engine is wired in
+The agent (`handle()` in `src/agent/main.py`) passes the rule engine's result:
+
+```python
+knowledge = enrich(event)
+severity, trace = engine.assess(event, knowledge["known_attacker"])
+incident = make_incident(event, knowledge=knowledge, severity=severity, trace=trace)
 plan = select_response(incident)
 ```
 
@@ -200,18 +205,24 @@ This gives the full chain proposal §7 asks for: **evidence → rule → severit
 
 ---
 
-## 6. Results on the recorded attacks
+## 6. Results on the demo attacks
+
+Severity is the rule engine's, with the rules that fired in brackets.
 
 | Replay | Severity | Buttons offered | Removed / required |
 |---|---|---|---|
-| `brute_force_logs.jsonl`, first event | high | Rate-limit logins, Block IP, Reset password | none |
-| `brute_force_logs.jsonl`, escalation | critical | Rate-limit logins, Block IP, Reset password | account action required (C4) |
-| `dir_scan_logs.jsonl` | medium | Notify developer | Block IP removed (C2); application action then required (C3) |
-| `sqlmap_logs.jsonl` | high | Block IP, Notify developer | none |
-| `brute_force_logs.jsonl`, allowlisted | high / critical | Rate-limit logins, Reset password | Block IP removed (C1) |
+| `brute_force_logs.jsonl`, first event | high (R0) | Rate-limit logins, Block IP, Reset password | none |
+| `brute_force_logs.jsonl`, login succeeded | critical (R0, R1) | Rate-limit logins, Block IP, Reset password | account action required (C4) |
+| `brute_force_logs.jsonl`, `--allow 10.0.0.60` | high / critical | Rate-limit logins, Reset password | Block IP removed (C1); C4 as above on the critical event |
+| `dir_scan_logs.jsonl` | medium (R0) | Notify developer | Block IP removed (C2); application action then required (C3) |
+| `dir_scan_logs.jsonl`, after a tap confirmed 10.0.0.70 | high (R0, R4) | Block IP, Notify developer | none |
 | `locust_logs.jsonl` (benign) | none | no incident | |
 
+Every row takes 4–9 search nodes and 0 backtracks.
+
 The directory scan shows constraint propagation working across constraints. Once C2 removes `block_ip`, the network and account slots can only be `none`, so forward checking on C3 removes `none` from the application slot and "Notify developer" becomes mandatory.
+
+The last directory-scan row shows feedback reaching the CSP. When the owner taps an action, the IP becomes a confirmed attacker in the graph. The rule engine's R4 then raises the next scan from that IP to high, so C2 no longer removes Block IP.
 
 ---
 
@@ -244,7 +255,7 @@ The demo runs a recorded log through the real `Detector` and knowledge graph, th
 - Open world: an unknown attack and missing knowledge both give `unsatisfiable`, without crashing.
 - Unknown or mismatched slots are ignored, and an invalid severity is rejected.
 - Constraint reasons are true for the incident at hand.
-- Real replays of the brute-force, directory-scan and sqlmap logs, including an allowlisted run.
+- Real replays of the brute-force and directory-scan logs, including an allowlisted run. The tests also replay the sqlmap log, though the demo doesn't use it.
 
 ---
 
@@ -264,6 +275,6 @@ The demo runs a recorded log through the real `Detector` and knowledge graph, th
 
 - **Hard constraints only.** Every constraint is all-or-nothing. A ranking such as "prefer blocking at critical" would need soft or weighted constraints (a constraint optimisation problem). The recommendation is the first solution, not an optimal one.
 - **Brittle thresholds (Lecture 8).** C2 switches at the medium/high boundary. A medium incident one rule short of high gets no blocking option.
-- **Severity is the detector's** until the rule engine is integrated, so chain escalation (R2/R3) isn't yet reflected.
+- **The demo covers two attacks.** Brute force and directory scan exercise all four constraints and the rule engine's R1 and R4. The chain rules (R2, R3) need a directory scan followed by SQL injection from the same IP, which the demo doesn't run.
 - **Small action set.** The graph currently has 4 actions, so most slots have one or two values. The CSP's strengths show more as the graph grows.
 - **Explainable is not the same as correct (Lecture 8).** The trace explains faithfully what the constraints did, but if a constraint or a graph fact is wrong, the explanation is just as clear and just as wrong.

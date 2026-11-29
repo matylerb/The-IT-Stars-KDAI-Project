@@ -62,7 +62,7 @@ severity, trace = engine.assess(event, known_attacker)
 - Run forward chaining until no new facts appear (fixed point), and record every rule that fired. That's the explanation facility (Lectures 7–8).
 - Tests: each rule fires and doesn't fire, highest severity wins, the trace lists the fired rules, and nothing changes after the fixed point.
 - **Update the README** once it's merged: the "Rule engine" row in the architecture table still says *being added*.
-- **Tell Tyler when it's merged. He wires it into `handle()` in `src/agent/main.py`** (about 3 lines: `make_incident(event, knowledge=k, severity=severity, trace=trace)`). The CSP, the LLM and Telegram already accept `severity` and `trace`.
+- ~~Tyler wires it into `handle()` in `src/agent/main.py`~~: **done.** The live agent now runs graph → rule engine → CSP. There's one engine per run, so it remembers earlier events per IP. Tests cover the chain (`scan_then_sqli` → critical via R2 and R3) and demo step 3 (a confirmed IP → R4 → high → Block IP offered).
 
 **Why R4 matters for the demo:** a dir_scan is medium, so the CSP's C2 rule hides Block IP. Once a human confirms that IP, the graph records it, R4 raises the next alert to high, and **Block IP appears**. That's Bianca's point 1 shown live: graph knowledge changes the recommendation.
 
