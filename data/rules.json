@@ -1,0 +1,126 @@
+{
+    "description": "Severity rule base for the Incident Advisor. Rules are data, not code (Lecture 8): edit this file to change the reasoning. Facts and rule patterns are (subject, predicate, object) triples with ?variables, the same notation as the knowledge graph. If several rules give an event a severity, the highest wins.",
+    "severity_order": [
+      "low",
+      "medium",
+      "high",
+      "critical"
+    ],
+    "rules": [
+      {
+        "id": "R0",
+        "name": "detector severity",
+        "if": [
+          [
+            "?e",
+            "detectedSeverity",
+            "?s"
+          ]
+        ],
+        "then": [
+          "?e",
+          "severity",
+          "?s"
+        ],
+        "explain": "the detector rated this {?attack} as {?s}",
+        "why": "starting fact: the detector's own severity"
+      },
+      {
+        "id": "R1",
+        "name": "compromised account",
+        "if": [
+          [
+            "?e",
+            "attack",
+            "brute_force"
+          ],
+          [
+            "?e",
+            "successAfterFail",
+            "true"
+          ]
+        ],
+        "then": [
+          "?e",
+          "severity",
+          "critical"
+        ],
+        "explain": "a login succeeded right after a brute-force burst -> critical",
+        "why": "a guessed password worked: the account is likely compromised"
+      },
+      {
+        "id": "R2",
+        "name": "recon then exploit",
+        "if": [
+          [
+            "?e1",
+            "attack",
+            "dir_scan"
+          ],
+          [
+            "?e2",
+            "attack",
+            "sqli"
+          ],
+          [
+            "?e1",
+            "sameIp",
+            "?e2"
+          ],
+          [
+            "?e1",
+            "before",
+            "?e2"
+          ]
+        ],
+        "then": [
+          "?e2",
+          "partOf",
+          "attackChain"
+        ],
+        "explain": "{?ip} ran a directory scan before this SQL injection -> attack chain",
+        "why": "reconnaissance followed by exploitation is a planned attack"
+      },
+      {
+        "id": "R3",
+        "name": "chain is critical",
+        "if": [
+          [
+            "?e",
+            "partOf",
+            "attackChain"
+          ]
+        ],
+        "then": [
+          "?e",
+          "severity",
+          "critical"
+        ],
+        "explain": "a multi-stage attack is worse than either stage alone -> critical",
+        "why": "a multi-stage attack is worse than either stage alone"
+      },
+      {
+        "id": "R4",
+        "name": "confirmed attacker",
+        "if": [
+          [
+            "?e",
+            "srcIp",
+            "?ip"
+          ],
+          [
+            "?ip",
+            "confirmedAttacker",
+            "true"
+          ]
+        ],
+        "then": [
+          "?e",
+          "severity",
+          "high"
+        ],
+        "explain": "{?ip} was already confirmed as an attacker by a human -> at least high",
+        "why": "a person already confirmed this IP is hostile (fact from the knowledge graph)"
+      }
+    ]
+  }
