@@ -60,21 +60,34 @@ The LLM (marked `(llm)`) only words the first two sections, and its answer is ch
 
 ## System architecture
 
+The agent works in three stages: perception (reading the log), reasoning (graph, rules and CSP) and action (the alert and a person's decision). The dotted arrows are the feedback loop.
+
 ```mermaid
-flowchart TD
-    A[nginx access log] -->|JSON line| B[Parser + detector]
-    B -->|DetectionEvent| C[Fact builder]
-    KG[(Knowledge graph)] -->|technique, mitigations| C
-    C -->|facts| D[Forward-chaining rule engine]
-    RB[(Rule base)] --> D
-    D -->|severity + rule trace| E[CSP response selector]
-    KG -->|action domains| E
-    E -->|approved actions| F[LLM phrasing / template]
-    F -->|alert + buttons| G[Telegram]
-    G -->|approved action| H[Dry-run blocker]
-    G -->|verdict| I[(Feedback store)]
-    I -.->|threshold tuning| B
-    I -.->|confirmed attacker facts| KG
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+flowchart LR
+    %% Stages are declared last-to-first so Mermaid lays them out left-to-right
+    subgraph ACT[Action]
+        direction TB
+        F[LLM phrasing / template] -->|alert + buttons| G[Telegram]
+        G -->|approved action| H[Dry-run blocker]
+        G -->|verdict| I[(Feedback store)]
+    end
+    subgraph REASON[Reasoning]
+        direction TB
+        KG[(Knowledge graph)] -->|technique, mitigations| C[Fact builder]
+        C -->|facts| D[Forward-chaining engine]
+        RB[(Rule base)] --> D
+        D -->|severity + rule trace| E[CSP response selector]
+        KG -->|action domains| E
+    end
+    subgraph PERCEIVE[Perception]
+        direction TB
+        A[nginx access log] -->|JSON line| B[Parser + detector]
+    end
+    PERCEIVE -->|DetectionEvent| REASON
+    REASON -->|approved actions| ACT
+    ACT -.->|threshold tuning| PERCEIVE
+    ACT -.->|confirmed attacker facts| REASON
 ```
 
 | Component | Code | AI role |
