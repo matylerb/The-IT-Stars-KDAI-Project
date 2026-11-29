@@ -89,6 +89,9 @@ The key row is `scan_then_sqli`: SQLi alone is *high*, but because the same IP s
 - **Knowledge graph, consistency check:** added so a mistake in the hand-written facts can't break the graph without anyone noticing.
 
 ## 8. Limitations and future work (everyone)
+- **Knowledge graph, hand-built knowledge:** the facts were written by hand from ATT&CK and the OWASP cheat sheets and cover only 4 attack types. A new attack type needs new facts first (the knowledge acquisition bottleneck, Lecture 8). Future work: import ATT&CK's published data automatically.
+- **Knowledge graph, simple ontology check:** it checks types, domain, range and labels, but it is not full OWL reasoning.
+- **Knowledge graph, XSS mapping:** ATT&CK has no exact technique for reflected XSS, so we use the detector's mapping to `T1189` (Drive-by Compromise), which is the closest fit.
 
 ## 9. Use of generative AI tools
 See the README.
