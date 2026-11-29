@@ -41,7 +41,24 @@ The "Why these actions" lines in the alerts are built from these paths. `justify
 Detector rules and windows. Rule base R1–R4, forward chaining, conflict resolution (highest severity), explanation trace. Why each rule is justified.
 
 ## 4. Response selection, LLM and alerts (Tyler)
-CSP (X, D, C), constraints C1–C4, backtracking with forward checking, MRV and LCV. LLM phrasing only, grounding check, template fallback. Telegram human in the loop, dry run. See src/response/README.md.
+**Response selection as a CSP.** Picking which actions to offer is a constraint satisfaction problem (Lecture 5). The variables are three response slots, network, account and application, plus severity, which has a single fixed value so that a constraint can refer to it. Each slot's domain is the set of actions the knowledge graph finds for the attack, plus `none`. If the graph knows nothing about an attack, it gets no actions (open world, §2). There are four constraints:
+
+- **C1 (unary):** never block an allowlisted IP.
+- **C2 (binary, network and severity):** Block IP only at high or critical.
+- **C3 (global):** at least one slot must not be `none`.
+- **C4 (unary):** if the account looks compromised, the account slot can't be `none`.
+
+**Solver.** Node consistency removes values that break a unary constraint before the search starts. The search itself is backtracking with forward checking after each assignment. It picks the next variable with MRV, using the degree heuristic as a tie-break, and orders values with LCV. We need every solution, not just the first, because the buttons in the alert are all the actions that appear in any solution. So the heuristics never change which buttons appear, only how much work it takes to find them. On the directory scan, the search drops from 11 nodes and 4 backtracks to 4 nodes and none.
+
+**Explanations.** Every value the solver removes is recorded along with the constraint that removed it. Together with the graph's proof paths, this gives each alert a "why" and a "why not". For example, a medium directory scan says Block IP wasn't offered because of C2.
+
+**LLM phrasing.** The LLM (`gpt-oss-120b` via Groq) only writes the alert. It doesn't decide anything (hybrid AI, Lecture 8). It gets a fixed list of ten facts, such as the severity, the techniques and the approved actions. It never sees the attacker's raw requests, because those could contain a prompt injection. A grounding check then compares the reply with the facts: the actions must match exactly, and every IP, ATT&CK ID, OWASP code and severity word must be one we gave it. If the check fails, or the API is down, the alert uses a template built from the same facts instead.
+
+**Telegram, human in the loop.** The alert arrives in Telegram with one button for each approved action. Nothing runs on its own. When the owner taps a button, the bot checks that the tap came from the right chat, that the alert is still pending, and that the action was one the CSP allowed. Then it runs the action as a dry run: Block IP writes an nginx deny rule to a file instead of applying it. A "confirmed" verdict becomes a fact in the graph (§2), so rule R4 (§3) raises the next alert from that IP to high, and Block IP becomes available.
+
+**Agent.** `src/agent/main.py` connects everything: it reads the nginx log (perception), passes detections through the rules and the CSP (reasoning), and sends the alert (action). The log reader and the alert handler run on separate threads, so a slow LLM reply never holds up detection.
+
+**Testing.** 61 tests cover the CSP and each constraint, the selector on every attack type and with the allowlist, the grounding check (including replies that are wrong on purpose), the template fallback, the Telegram checks, and the agent end to end. More detail is in `src/response/README.md`.
 
 ## 5. Environment, data, feedback and evaluation (Illya)
 
