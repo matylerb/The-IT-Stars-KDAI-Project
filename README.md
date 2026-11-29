@@ -82,7 +82,7 @@ flowchart TD
 | Log parser, replay | `src/parser.py`, `src/replay.py` | turns nginx JSON lines into records; replays recorded attacks |
 | Detector | `src/detection/` | signature rules (SQLi, XSS) and sliding windows (brute force, directory scan) |
 | Knowledge graph | `src/knowledge/`, `data/kg/*.csv` | ontology plus triples (MITRE ATT&CK, OWASP); mitigations **derived** by graph rules K1–K4, each with a proof path |
-| Rule engine | *being added (Cillian)* | forward chaining over severity and attack-chain rules, with an explanation trace |
+| Rule engine | `src/detection/rule_engine.py`, `data/rules.json` | forward chaining over a rule base stored as data (R1–R4: compromised login, scan-then-SQLi chain, chain is critical, confirmed attacker); highest severity wins; explanation trace of every fired rule with its proof triples |
 | CSP response selector | `src/response/` | chooses a consistent, safe set of actions: backtracking with forward checking, MRV and LCV |
 | LLM advisor | `src/advisor.py` | phrasing only; grounding check against the facts; template fallback |
 | Telegram bot | `src/telegram_bot.py` | human in the loop: one tap per approved action, dry-run blocking |
@@ -199,7 +199,8 @@ Then:
 python -m knowledge.demo                                              # knowledge graph: mitigations and proof paths
 python -m response.selector data/brute_force_logs.jsonl --allow 10.0.0.60   # CSP: allowed actions and pruning trace
 python -m evaluate                                                    # detector recall, false-positive rate, latency
-python -m evaluate_scenarios                                          # whole-pipeline checks per scenario (needs the rule engine)
+ python -m evaluate_scenarios                                          # whole-pipeline checks per scenario
+python -m detection.rule_engine                                       # rule engine: R1–R4 examples with explanation traces                                         # whole-pipeline checks per scenario (needs the rule engine)
 python -m feedback.tune_thresholds                                    # threshold tuning from human verdicts
 ```
 
@@ -233,7 +234,7 @@ Scenario results (expected severity, a complete trace, never blocking allowliste
 ```
 proposal/proposal.md   project proposal
 src/                   source code (see the architecture table above)
-data/                  recorded logs, labelled dataset, knowledge graph CSVs
+data/                  recorded logs, labelled dataset, knowledge graph CSVs, rule base (rules.json)
 tests/                 pytest suite
 docs/report.md         report
 presentation/          slides
@@ -262,7 +263,7 @@ As the assignment allows, generative AI tools were used and are acknowledged her
 |---|---|
 | Tyler Brady | Claude (Anthropic) helped design and write the CSP selector, the LLM advisor and grounding check, the Telegram bot and the orchestrator, along with their tests, and helped debug and draft documentation (including this README). Tyler ran and tested all of it. |
 | Ivan Kubskyi | Claude (Anthropic) helped design and write the knowledge graph (ontology, triple store, graph rules and feedback facts) along with its tests, and helped draft the handoff README and report section. Ivan reviewed, ran and tested all of it. |
-| Cillian Chatham | *to be completed by Cillian* |
+| Cillian Chatham | Claude (Anthropic) helped analyse the labelled dataset to set detection thresholds, design the detection package (request features, SQLi/XSS rules, brute-force and directory-scan sliding windows, the event schema and detector), the threshold-override loading for Illya's tuner, and the forward-chaining rule engine and rule base, along with their tests. It also helped debug environment issues and draft handoffs. Cillian wrote, ran, tested and integrated all of it. |
 | Illya Mikava | Claude (Anthropic) helped build the scan-then-SQLi chain scenario generator and the whole-pipeline scenario evaluator, and draft the evaluation sections of the report, reusing the team's existing detector, knowledge graph and CSP. Illya reviewed, ran and tested all of it. |
 
 The running system also uses an LLM (Groq), but only to word alerts, as described above.
