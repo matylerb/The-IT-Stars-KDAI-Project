@@ -47,8 +47,8 @@ def build_facts(incident, plan):
         why = list(event["rule_ids"])
         if event.get("possible_compromise"):
             why.append("a login succeeded right after the failed attempts")
-    if knowledge.get("known_attacker"):
-        why.append(known_attacker_text(event["src_ip"], knowledge["known_attacker"]))
+        if knowledge.get("known_attacker"):                      # with the engine, R4 already says this
+            why.append(known_attacker_text(event["src_ip"], knowledge["known_attacker"]))
     return {
         "attack": attack.get("label", event["attack_type"]),
         "description": attack.get("description"),

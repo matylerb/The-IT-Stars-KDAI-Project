@@ -4,10 +4,11 @@
 # 1. checks make, the venv and Locust (installs Locust the first time)
 # 2. starts Docker Desktop if it isn't running
 # 3. pauses the portfolio site, which also uses port 8080
-# 4. starts the containers and opens a live log window (nginx access log + agent output)
-# 5. runs `make`: Juice Shop + Telegram windows, benign traffic, dir scan, brute force
-# 6. waits while you tap the Telegram buttons, then shuts the demo down
-# 7. brings the portfolio back (even if the demo failed)
+# 4. moves old verdicts aside, so the demo starts with no confirmed attackers
+# 5. starts the containers and opens a live log window (nginx access log + agent output)
+# 6. runs `make`: Juice Shop + Telegram windows, benign traffic, dir scan, brute force
+# 7. after you tap a button, scans again: R4 raises it to high and Block IP appears
+# 8. shuts the demo down and brings the portfolio back (even if the demo failed)
 
 Set-Location $PSScriptRoot
 $py = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
@@ -25,7 +26,8 @@ function ConvertTo-EncodedCommand($text) { [Convert]::ToBase64String([Text.Encod
 # Each pane closes by itself when `docker compose down` stops its container.
 function Open-LogWindow {
     $nginx = ConvertTo-EncodedCommand "Write-Host 'nginx access log: one line per request to Juice Shop' -ForegroundColor Cyan; docker compose exec -T nginx tail -n 0 -F /var/log/nginx/access.log; exit 0"
-    $agent = ConvertTo-EncodedCommand "Write-Host 'agent: detections and alerts' -ForegroundColor Cyan; docker compose logs -f --tail 5 agent; exit 0"
+    # loops so the pane survives the agent restart in the R4 step, and closes once the agent is gone
+    $agent = ConvertTo-EncodedCommand "Write-Host 'agent: detections and alerts' -ForegroundColor Cyan; while (`$true) { docker compose logs -f --tail 5 agent; Start-Sleep 2; if (-not (docker compose ps -q agent)) { exit 0 } }"
     $ps = "powershell -NoLogo -NoProfile -EncodedCommand"
     if (Get-Command wt -ErrorAction SilentlyContinue) {          # Windows Terminal: split panes
         Start-Process wt -ArgumentList "-w new --title `"nginx access log`" -d `"$PSScriptRoot`" $ps $nginx ; split-pane -H --title agent -d `"$PSScriptRoot`" $ps $agent"
@@ -70,6 +72,16 @@ try {
         }
     }
 
+    # Verdicts from earlier runs would make both demo IPs known attackers (R4), so the scan
+    # would start at high. Move them aside (not deleted) so the demo starts from medium.
+    Step "Starting with no confirmed attackers"
+    foreach ($f in "data\feedback.jsonl", "data\nginx_deny.dryrun.conf") {
+        if (Test-Path $f) {
+            Move-Item $f "$f.old" -Force
+            Write-Host "  moved $f to $f.old"
+        }
+    }
+
     Step "Starting the containers"
     docker compose up -d --build
     if ($LASTEXITCODE -ne 0) { throw "docker compose up failed (see above)." }
@@ -83,6 +95,17 @@ try {
 
     Step "Attacks finished"
     Write-Host "The agent is still running, so you can tap the Telegram buttons now."
+    Write-Host "Tap 'Notify developer' on the directory-scan alert (medium, no Block IP)."
+    $again = Read-Host "Then press Enter to scan again and show the graph raise it to high (or type s to skip)"
+    if ($again -ne "s") {
+        Step "Knowledge changes the recommendation (rule R4)"
+        # a fresh detector, otherwise the repeat scan is folded into the first alert (5-minute cooldown);
+        # the agent reloads the confirmed attacker from data/feedback.jsonl when it starts
+        docker compose restart agent | Out-Null
+        Start-Sleep -Seconds 5
+        & $py src/attacks/dir_scan.py --ground-truth data/demo_ground_truth.jsonl
+        Write-Host "The new alert should be HIGH with Block IP offered: a person confirmed this IP, so R4 raised it."
+    }
     Read-Host "Press Enter to shut the demo down"
 }
 finally {

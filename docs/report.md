@@ -52,7 +52,7 @@ Detector rules and windows. Rule base R1–R4, forward chaining, conflict resolu
 
 **Explanations.** Every value the solver removes is recorded along with the constraint that removed it. Together with the graph's proof paths, this gives each alert a "why" and a "why not". For example, a medium directory scan says Block IP wasn't offered because of C2.
 
-**LLM phrasing.** The LLM (`gpt-oss-120b` via Groq) only writes the alert. It doesn't decide anything (hybrid AI, Lecture 8). It gets a fixed list of ten facts, such as the severity, the techniques and the approved actions. It never sees the attacker's raw requests, because those could contain a prompt injection. A grounding check then compares the reply with the facts: the actions must match exactly, and every IP, ATT&CK ID, OWASP code and severity word must be one we gave it. If the check fails, or the API is down, the alert uses a template built from the same facts instead.
+**LLM phrasing.** The LLM (`gpt-oss-120b` via Groq) only writes the alert. It doesn't decide anything (hybrid AI, Lecture 8). It gets a fixed list of ten facts, such as the severity, the techniques and the approved actions. It never sees the attacker's raw requests, because those could contain a prompt injection. A grounding check then compares the reply with the facts: the actions must match exactly, every IP, ATT&CK ID and OWASP code must be one we gave it, and it must state the severity we gave it. If the check fails, or the API is down, the alert uses a template built from the same facts instead.
 
 **Telegram, human in the loop.** The alert arrives in Telegram with one button for each approved action. Nothing runs on its own. When the owner taps a button, the bot checks that the tap came from the right chat, that the alert is still pending, and that the action was one the CSP allowed. Then it runs the action as a dry run: Block IP writes an nginx deny rule to a file instead of applying it. A "confirmed" verdict becomes a fact in the graph (§2), so rule R4 (§3) raises the next alert from that IP to high, and Block IP becomes available.
 
@@ -104,11 +104,20 @@ The key row is `scan_then_sqli`: SQLi alone is *high*, but because the same IP s
 - **Knowledge graph, `ResponseSlot` and `actsOn`:** added so the graph tells the CSP which slot (network, account, application) each action belongs to.
 - **Knowledge graph, `Attacker` and `confirmedAttackerOf`:** added to store confirmed attackers from the feedback store, as in the proposal's design diagram.
 - **Knowledge graph, consistency check:** added so a mistake in the hand-written facts can't break the graph without anyone noticing.
+- **CSP, constraint C4:** added. The proposal had three constraints, but a brute force where a login then succeeds needs an account action (Reset password), and nothing forced one.
+- **CSP, severity as a variable:** the proposal treated severity as an input. Making it a variable with one value turns C2 into a real binary constraint, so forward checking can use it.
+- **CSP, degree and LCV heuristics:** the proposal only named MRV. We added degree as MRV's tie-break and LCV for value order, both from Lecture 5.
+- **CSP, every solution, not the first:** the proposal said the solver "finds the solution". We need all of them, because the buttons are every action that appears in some solution.
+- **LLM model:** we started with `llama-3.3-70b-versatile` on Groq. It stopped being available to us, so we switched to `openai/gpt-oss-120b`. Only the model name changed.
 
 ## 8. Limitations and future work (everyone)
 - **Knowledge graph, hand-built knowledge:** the facts were written by hand from ATT&CK and the OWASP cheat sheets and cover only 4 attack types. A new attack type needs new facts first (the knowledge acquisition bottleneck, Lecture 8). Future work: import ATT&CK's published data automatically.
 - **Knowledge graph, simple ontology check:** it checks types, domain, range and labels, but it is not full OWL reasoning.
 - **Knowledge graph, XSS mapping:** ATT&CK has no exact technique for reflected XSS, so we use the detector's mapping to `T1189` (Drive-by Compromise), which is the closest fit.
+- **CSP, small problem:** each problem has at most four variables and a few values, so the heuristics only save a handful of steps. They matter more as actions and constraints grow. We kept the constraints few on purpose, as Bianca's feedback suggested.
+- **Grounding check, patterns only:** it checks the actions, IDs, IPs and that the severity is stated, but it can't understand meaning. A reply like "this is not high" or an invented claim in plain words could still pass. Future work: a second check that compares sentences against the facts.
+- **Actions, dry run only:** Block IP writes a deny rule to a file and is never applied to nginx, and the other actions only say what they would do. Future work: apply approved blocks for real, with an undo.
+- **Telegram, one chat:** alerts go to one chat and any member can approve. Future work: roles, so only certain people can approve blocking.
 
 ## 9. Use of generative AI tools
 See the README.

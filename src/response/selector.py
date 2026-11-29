@@ -29,7 +29,7 @@ Output (ResponsePlan):
 
 Input: an incident dict
     {"event": DetectionEvent.to_dict(),
-     "severity": final severity (rule engine; the detector's until it lands),
+     "severity": final severity (Cillian's rule engine; the detector's if none is given),
      "trace": rule-engine proof trace,
      "knowledge": knowledge.enrich(event)}
 make_incident() builds one from a DetectionEvent dict.
@@ -149,7 +149,8 @@ def make_incident(event: dict, knowledge: Optional[dict] = None,
     """Assemble the selector's input from a DetectionEvent dict.
 
     `knowledge` defaults to Ivan's knowledge.enrich(event). `severity` and
-    `trace` default to the detector's own until Cillian's rule engine is wired in.
+    `trace` come from Cillian's rule engine (agent/main.py passes them); without
+    them the detector's own severity is used, as in this module's demo.
     """
     if knowledge is None:
         from knowledge.enrich import enrich

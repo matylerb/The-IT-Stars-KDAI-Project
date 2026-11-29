@@ -187,6 +187,18 @@ python src/attacks/brute_force.py
 python src/attacks/dir_scan.py
 ```
 
+**One-command live demo.** `make` starts the stack, opens Juice Shop and the Telegram chat, runs benign Locust traffic, then the directory scan and the brute force. It needs `make`, Docker and `locust` (`pip install "locust>=2.31,<3"`).
+
+```bash
+make
+```
+
+On Windows, `.\run_demo.ps1` does the same and more:
+- it starts from no confirmed attackers;
+- it opens a window with the live nginx log and the agent's output;
+- after you tap a button, it scans again to show rule R4 raising the alert to high, so Block IP appears;
+- it shuts everything down when you press Enter.
+
 ### 4. Individual parts
 
 Set `PYTHONPATH` to `src` first:
